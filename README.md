@@ -84,30 +84,41 @@ Setelah login berhasil, Anda akan diarahkan ke dashboard.
 
 ## Cara Menggunakan Fitur
 
-### Dashboard
-- Melihat total produk, total unit stok, produk perlu restock, dan barang keluar hari ini.
-- Melihat peringatan produk yang sudah mencapai ROP (Reorder Point).
-- Melihat aktivitas stok terbaru.
+Tombol aksi utama dan label **Admin Konter** selalu berada di kanan atas
+setiap halaman. Notifikasi berhasil/gagal (tambah, ubah, hapus, catat
+stok) tampil sebagai pop-up di kanan atas selama 2 detik lalu hilang
+sendiri.
 
-### Kelola Produk (`products.php`)
-- Tambah produk casing baru (SKU, nama, model HP, merk, warna, harga, stok, parameter ROP).
-- Edit/update data produk.
-- Hapus produk (jika diperlukan).
+### Dashboard (`index.php`)
+- Kartu ringkasan: jenis casing, total unit stok, stok minimum, dan
+  stok habis.
+- Panel **Perlu dipesan ulang** untuk casing yang mencapai batas ROP,
+  dan panel **Aktivitas stok terbaru**.
+- Tidak ada tombol Catat stok di dashboard; pencatatan lewat menu
+  **Catat Stok** di sidebar.
 
-### Barang Masuk (`stock_in.php`)
-- Pilih produk dan masukkan jumlah barang masuk.
-- Stok produk akan bertambah otomatis.
-- Riwayat tercatat sebagai pergerakan stok `IN`.
+### Data Casing (`products.php`)
+- Tombol **+ Tambah casing** di kanan atas untuk menambah casing baru
+  (kode, nama, tipe HP, varian, warna, harga, stok, parameter ROP).
+- Pencarian kode/nama/tipe HP dan filter status.
+- Status berwarna: **Aman** hijau, **Hampir habis** oranye,
+  **Habis** merah.
+- Tombol aksi **Ubah** dan **Hapus** sejajar rapi di kolom Aksi.
+  Casing yang sudah punya riwayat stok tidak bisa dihapus.
 
-### Barang Keluar / Penjualan (`sales.php`)
-- Pilih produk dan masukkan jumlah barang keluar.
-- Sistem memvalidasi stok (tidak boleh melebihi stok tersedia).
-- Stok produk akan berkurang otomatis.
-- Riwayat tercatat sebagai pergerakan stok `OUT`.
+### Catat Stok (`stock.php`)
+- Tombol **+ Stok masuk** dan **Stok keluar** di kanan atas menuju
+  kartu masing-masing di halaman yang sama.
+- Stok masuk menambah stok; stok keluar (Terjual/Rusak/Hilang/Lainnya)
+  menguranginya dan tidak boleh melebihi stok tersedia.
+- Riwayat tercatat sebagai pergerakan stok `IN`/`OUT`.
+- Alamat lama `stock_in.php` dan `sales.php` otomatis diarahkan ke
+  halaman ini.
 
-### Laporan (`reports.php`)
-- Melihat riwayat pergerakan stok.
-- Digunakan untuk pemantauan dan cetak laporan.
+### Riwayat & Laporan (`reports.php`)
+- Riwayat barang masuk dan keluar, terbaru di atas.
+- Posisi stok dan ROP per casing, lengkap dengan status berwarna.
+- Tombol **Cetak laporan** di kanan atas.
 
 ## Rumus ROP (Reorder Point)
 Aplikasi menggunakan rumus:
@@ -141,15 +152,10 @@ Jika tabel rusak / muncul error seperti `Table ... doesn't exist in engine` (Inn
 - Pastikan membuka melalui Apache (`http://localhost/...`), bukan double-click file PHP.
 - Cek error log Apache/PHP di XAMPP jika masih bermasalah.
 
-## Catatan Keamanan
-Ini adalah prototipe/bahan pembelajaran. Sebelum digunakan produksi:
-- Ganti password admin demo.
-- Tambahkan proteksi CSRF.
-- Perketat validasi dan otorisasi input.
-- Gunakan akun database khusus (bukan `root` tanpa password).
-- Aktifkan HTTPS dan konfigurasi keamanan server yang sesuai.
-
 ## Catatan Keamanan dan Logika Stok
+Ini adalah prototipe/bahan pembelajaran. Sebelum digunakan produksi,
+ganti password admin demo, gunakan akun database khusus (bukan `root`
+tanpa password), dan aktifkan HTTPS.
 - Login hanya menerima password yang cocok dengan hash di tabel `admins`.
   Ganti password demo `admin123` sebelum dipakai sungguhan, misalnya lewat
   phpMyAdmin dengan hash baru dari `password_hash()`.

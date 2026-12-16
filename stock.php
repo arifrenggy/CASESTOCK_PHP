@@ -74,10 +74,13 @@ $options = function () use ($products) {
 
 $page_title = 'Catat Stok';
 $page_subtitle = 'Catat stok masuk dari pemasok dan stok keluar karena penjualan.';
+// Tombol pencatat stok di kanan atas, sejajar label Admin Konter.
+$page_action = '<a class="button primary" href="#stok-masuk">+ Stok masuk</a>'
+             . '<a class="button" href="#stok-keluar">Stok keluar</a>';
 include 'partials/header.php';
 ?>
-<?php if ($error): ?><div class="alert danger"><?=h($error)?></div><?php endif; ?>
-<?php if ($ok): ?><div class="alert success"><?=h($ok)?></div><?php endif; ?>
+<?php if ($error): ?><div class="toast danger" role="alert"><?=h($error)?></div><?php endif; ?>
+<?php if ($ok): ?><div class="toast success" role="status"><?=h($ok)?></div><?php endif; ?>
 
 <div class="stock-cards">
   <section class="panel" id="stok-masuk">

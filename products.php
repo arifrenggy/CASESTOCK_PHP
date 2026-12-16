@@ -149,10 +149,10 @@ $page_subtitle = 'Kelola data casing dan batas stok minimum.';
 $page_action = '<a class="button primary" href="products.php?tambah=1">+ Tambah casing</a>';
 include 'partials/header.php';
 ?>
-<?php if (isset($_GET['success'])): ?><div class="alert success">Data casing berhasil disimpan.</div><?php endif; ?>
-<?php if ($formError !== ''): ?><div class="alert danger"><?=h($formError)?></div><?php endif; ?>
-<?php if (isset($_GET['deleted'])): ?><div class="alert success">Data casing berhasil dihapus.</div><?php endif; ?>
-<?php if ($deleteError !== ''): ?><div class="alert danger"><?=h($deleteError)?></div><?php endif; ?>
+<?php if (isset($_GET['success'])): ?><div class="toast success" role="status">Data casing berhasil disimpan.</div><?php endif; ?>
+<?php if ($formError !== ''): ?><div class="toast danger" role="alert"><?=h($formError)?></div><?php endif; ?>
+<?php if (isset($_GET['deleted'])): ?><div class="toast success" role="status">Data casing berhasil dihapus.</div><?php endif; ?>
+<?php if ($deleteError !== ''): ?><div class="toast danger" role="alert"><?=h($deleteError)?></div><?php endif; ?>
 
 <?php if ($showForm): ?>
 <section class="panel">
@@ -198,7 +198,7 @@ include 'partials/header.php';
         <td><?=(int)$r['stock']?></td>
         <td><?=ceil($r['rop'])?></td>
         <td><?php if ((int)$r['stock'] <= 0): ?><span class="badge danger">Habis</span><?php elseif ((int)$r['stock'] <= ceil($r['rop'])): ?><span class="badge warning">Hampir habis</span><?php else: ?><span class="badge success">Aman</span><?php endif; ?></td>
-        <td><a href="?edit=<?=$r['id']?>">Ubah</a> · <form method="post" class="inline" onsubmit="return confirm('Hapus data casing ini?')"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=$r['id']?>"><?=csrf_field()?><button type="submit" class="danger-link">Hapus</button></form></td>
+        <td class="actions-cell"><div class="row-actions"><a class="action-btn edit" href="?edit=<?=$r['id']?>">Ubah</a><form method="post" onsubmit="return confirm('Hapus data casing ini?')"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=$r['id']?>"><?=csrf_field()?><button type="submit" class="action-btn delete">Hapus</button></form></div></td>
       </tr>
     <?php endforeach; ?>
     <?php if (!$rows): ?><tr><td colspan="8" class="empty">Tidak ada data casing yang cocok.</td></tr><?php endif; ?>

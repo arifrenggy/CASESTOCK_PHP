@@ -13,7 +13,8 @@ $recent = $pdo->query("SELECT m.*,p.name,p.sku FROM stock_movements m JOIN produ
 
 $page_title = 'Dashboard';
 $page_subtitle = 'Ringkasan kondisi stok hari ini.';
-$page_action = '<a class="button primary" href="stock.php">Catat stok</a>';
+// Tanpa tombol Catat stok di dashboard (permintaan Arif); label
+// Admin Konter tetap tampil di kanan atas lewat header.
 include 'partials/header.php';
 ?>
 <div class="stats">

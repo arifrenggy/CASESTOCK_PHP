@@ -40,7 +40,7 @@ if (in_array($current, ['stock_in.php', 'sales.php'], true)) {
       <?php if (!empty($page_subtitle)): ?><p class="muted"><?=h($page_subtitle)?></p><?php endif; ?>
     </div>
     <div class="page-actions">
-      <span class="admin-pill">Admin Konter</span>
       <?=$page_action ?? ''?>
+      <span class="admin-pill">Admin Konter</span>
     </div>
   </header>
