@@ -1,19 +1,91 @@
 <?php
 require 'config/database.php'; require 'config/auth.php'; require_login();
 $msg = '';
+$formError = '';
+$formValues = null;
 if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')==='save') {
     $id = (int)($_POST['id'] ?? 0);
-    $data = [trim($_POST['sku']), trim($_POST['name']), trim($_POST['phone_model']), trim($_POST['brand']), trim($_POST['color']), (float)$_POST['price'], (int)$_POST['stock'], (float)$_POST['daily_demand'], (int)$_POST['lead_time'], (int)$_POST['safety_stock']];
-    if ($id) {
-        $sql = 'UPDATE products SET sku=?,name=?,phone_model=?,brand=?,color=?,price=?,stock=?,daily_demand=?,lead_time=?,safety_stock=? WHERE id=?';
-        $pdo->prepare($sql)->execute([...$data, $id]);
-    } else {
-        $pdo->prepare('INSERT INTO products(sku,name,phone_model,brand,color,price,stock,daily_demand,lead_time,safety_stock) VALUES(?,?,?,?,?,?,?,?,?,?)')->execute($data);
+    // Ambil nilai mentah agar form tetap terisi bila validasi gagal.
+    $formValues = [
+        'id' => $id,
+        'sku' => trim($_POST['sku'] ?? ''),
+        'name' => trim($_POST['name'] ?? ''),
+        'phone_model' => trim($_POST['phone_model'] ?? ''),
+        'brand' => trim($_POST['brand'] ?? ''),
+        'color' => trim($_POST['color'] ?? ''),
+        'price' => trim($_POST['price'] ?? ''),
+        'stock' => trim($_POST['stock'] ?? ''),
+        'daily_demand' => trim($_POST['daily_demand'] ?? ''),
+        'lead_time' => trim($_POST['lead_time'] ?? ''),
+        'safety_stock' => trim($_POST['safety_stock'] ?? ''),
+    ];
+
+    // Validasi server: field wajib, panjang sesuai kolom, angka tidak negatif.
+    $errors = [];
+    if ($formValues['sku'] === '') $errors[] = 'Kode casing wajib diisi.';
+    if ($formValues['name'] === '') $errors[] = 'Nama casing wajib diisi.';
+    if ($formValues['phone_model'] === '') $errors[] = 'Tipe HP wajib diisi.';
+    foreach (['sku' => ['Kode casing', 40], 'name' => ['Nama casing', 120],
+              'phone_model' => ['Tipe HP', 100], 'brand' => ['Varian / merek', 60],
+              'color' => ['Warna', 40]] as $field => [$label, $max]) {
+        if (mb_strlen($formValues[$field]) > $max) {
+            $errors[] = "$label maksimal $max karakter.";
+        }
     }
-    header('Location: products.php?success=1'); exit;
+    // Harga dan penjualan rata-rata boleh desimal; stok dan kawan-kawan bilangan bulat.
+    $numbers = [];
+    foreach (['price' => ['Harga', true, 0], 'daily_demand' => ['Penjualan rata-rata/hari', true, 0],
+              'stock' => ['Stok', false, 0], 'lead_time' => ['Lead time', false, 1],
+              'safety_stock' => ['Safety stock', false, 0]] as $field => [$label, $decimal, $min]) {
+        $raw = $formValues[$field];
+        if ($raw === '') $raw = (string)$min; // kosong dianggap nilai minimum
+        $valid = $decimal ? is_numeric($raw) : preg_match('/^-?\d+$/', $raw);
+        if (!$valid) {
+            $errors[] = "$label harus berupa angka" . ($decimal ? '.' : ' bulat.');
+            continue;
+        }
+        $value = $decimal ? (float)$raw : (int)$raw;
+        if ($value < $min) {
+            $errors[] = "$label tidak boleh kurang dari $min.";
+            continue;
+        }
+        $numbers[$field] = $value;
+    }
+
+    if ($errors) {
+        $formError = implode(' ', $errors);
+    } else {
+        $data = [$formValues['sku'], $formValues['name'], $formValues['phone_model'],
+                 $formValues['brand'], $formValues['color'], $numbers['price'],
+                 $numbers['stock'], $numbers['daily_demand'], $numbers['lead_time'],
+                 $numbers['safety_stock']];
+        try {
+            if ($id) {
+                $sql = 'UPDATE products SET sku=?,name=?,phone_model=?,brand=?,color=?,price=?,stock=?,daily_demand=?,lead_time=?,safety_stock=? WHERE id=?';
+                $pdo->prepare($sql)->execute([...$data, $id]);
+            } else {
+                $pdo->prepare('INSERT INTO products(sku,name,phone_model,brand,color,price,stock,daily_demand,lead_time,safety_stock) VALUES(?,?,?,?,?,?,?,?,?,?)')->execute($data);
+            }
+            header('Location: products.php?success=1'); exit;
+        } catch (PDOException $e) {
+            // Kode duplikat: SQLSTATE 23000 (SQLite & MySQL), MySQL error 1062.
+            $isDuplicate = $e->getCode() === '23000'
+                || (isset($e->errorInfo[1]) && (int)$e->errorInfo[1] === 1062)
+                || stripos($e->getMessage(), 'UNIQUE') !== false
+                || stripos($e->getMessage(), 'Duplicate entry') !== false;
+            $formError = $isDuplicate
+                ? 'Kode casing "' . $formValues['sku'] . '" sudah dipakai casing lain. Gunakan kode yang berbeda.'
+                : 'Data casing gagal disimpan. Periksa kembali isian form, lalu coba lagi.';
+            error_log('CASESTOCK simpan produk gagal: ' . $e->getMessage());
+        }
+    }
 }
 if (isset($_GET['delete'])) {
-    $pdo->prepare('DELETE FROM products WHERE id=?')->execute([(int)$_GET['delete']]);
+    try {
+        $pdo->prepare('DELETE FROM products WHERE id=?')->execute([(int)$_GET['delete']]);
+    } catch (PDOException $e) {
+        error_log('CASESTOCK hapus produk gagal: ' . $e->getMessage());
+    }
     header('Location: products.php'); exit;
 }
 $edit = null;
@@ -21,6 +93,10 @@ if (isset($_GET['edit'])) {
     $s = $pdo->prepare('SELECT * FROM products WHERE id=?');
     $s->execute([(int)$_GET['edit']]);
     $edit = $s->fetch();
+}
+// Bila simpan gagal, tampilkan lagi form dengan isian yang tadi diketik.
+if ($formError !== '') {
+    $edit = $formValues;
 }
 $showForm = $edit || isset($_GET['tambah']);
 
@@ -43,6 +119,7 @@ $page_action = '<a class="button primary" href="products.php?tambah=1">+ Tambah 
 include 'partials/header.php';
 ?>
 <?php if (isset($_GET['success'])): ?><div class="alert success">Data casing berhasil disimpan.</div><?php endif; ?>
+<?php if ($formError !== ''): ?><div class="alert danger"><?=h($formError)?></div><?php endif; ?>
 
 <?php if ($showForm): ?>
 <section class="panel">
