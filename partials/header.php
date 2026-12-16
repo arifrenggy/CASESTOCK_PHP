@@ -31,7 +31,7 @@ if (in_array($current, ['stock_in.php', 'sales.php'], true)) {
     <a href="<?=$file?>"<?= $current === $file ? ' class="active"' : '' ?>><?=$label?></a>
     <?php endforeach; ?>
   </nav>
-  <div class="sidebar-bottom"><a href="logout.php">Keluar</a></div>
+  <div class="sidebar-bottom"><form method="post" action="logout.php"><?=csrf_field()?><button type="submit" class="logout-link">Keluar</button></form></div>
 </aside>
 <main class="main">
   <header class="page-head">

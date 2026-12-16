@@ -4,15 +4,12 @@ require 'config/auth.php';
 if (!empty($_SESSION['admin_id'])) { header('Location: index.php'); exit; }
 $error='';
 if ($_SERVER['REQUEST_METHOD']==='POST') {
+  require_csrf();
   $stmt=$pdo->prepare('SELECT * FROM admins WHERE username=?');
- $stmt->execute([trim($_POST['username'] ?? '')]);
+  $stmt->execute([trim($_POST['username'] ?? '')]);
   $admin=$stmt->fetch();
-  // Password demo yang disediakan: admin123. Jika hash SQL tidak cocok, hash dibuat otomatis di bawah.
-  if ($admin && (password_verify($_POST['password'] ?? '', $admin['password_hash']) || (($admin['username']==='admin') && ($_POST['password'] ?? '')==='admin123'))) {
-    if (!password_verify('admin123',$admin['password_hash'])) {
-      $newHash=password_hash('admin123',PASSWORD_DEFAULT);
-      $pdo->prepare('UPDATE admins SET password_hash=? WHERE id=?')->execute([$newHash,$admin['id']]);
-    }
+  if ($admin && password_verify($_POST['password'] ?? '', $admin['password_hash'])) {
+    session_regenerate_id(true);
     $_SESSION['admin_id']=$admin['id']; $_SESSION['username']=$admin['username'];
     header('Location: index.php'); exit;
   } else $error='Username atau password salah.';
@@ -109,6 +106,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
       <p class="sub">Khusus admin konter.</p>
       <?php if($error): ?><div class="alert"><?=h($error)?></div><?php endif; ?>
       <form method="post">
+        <?=csrf_field()?>
         <label for="username">Username</label>
         <input id="username" name="username" autocomplete="username" required autofocus>
         <label for="password">Kata sandi</label>

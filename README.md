@@ -148,3 +148,20 @@ Ini adalah prototipe/bahan pembelajaran. Sebelum digunakan produksi:
 - Perketat validasi dan otorisasi input.
 - Gunakan akun database khusus (bukan `root` tanpa password).
 - Aktifkan HTTPS dan konfigurasi keamanan server yang sesuai.
+
+## Catatan Keamanan dan Logika Stok
+- Login hanya menerima password yang cocok dengan hash di tabel `admins`.
+  Ganti password demo `admin123` sebelum dipakai sungguhan, misalnya lewat
+  phpMyAdmin dengan hash baru dari `password_hash()`.
+- Semua form yang mengubah data dilindungi token CSRF; hapus casing dan
+  keluar (logout) memakai POST, bukan tautan GET.
+- Casing yang sudah punya riwayat stok masuk/keluar tidak bisa dihapus,
+  agar riwayat laporan tidak hilang.
+- Jumlah stok masuk/keluar harus bilangan bulat lebih dari 0, dan stok
+  keluar tidak bisa melebihi sisa stok.
+- Status Hampir habis memakai batas ROP yang dibulatkan ke atas, sama
+  dengan kolom Min. yang ditampilkan: ROP = (D x L) + SS.
+- Mode SQLite: folder `data/` berisi file database dan dilengkapi
+  `.htaccess` penolak akses web untuk Apache/XAMPP. Server bawaan PHP
+  (`php -S`) mengabaikan `.htaccess`, jadi mode SQLite hanya untuk
+  pemakaian lokal, bukan dipasang menghadap internet.

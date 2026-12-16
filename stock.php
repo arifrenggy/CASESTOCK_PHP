@@ -4,32 +4,61 @@ $error = '';
 $ok = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf();
     $kind = $_POST['kind'] ?? '';
     $pid  = (int)($_POST['product_id'] ?? 0);
-    $qty  = (int)($_POST['quantity'] ?? 0);
+    $qtyRaw = trim($_POST['quantity'] ?? '');
     $note = trim($_POST['note'] ?? '');
-    if ($qty <= 0) {
-        $error = 'Jumlah harus lebih dari 0.';
-    } elseif ($kind === 'in') {
-        $pdo->beginTransaction();
-        $pdo->prepare('UPDATE products SET stock=stock+? WHERE id=?')->execute([$qty, $pid]);
-        $pdo->prepare("INSERT INTO stock_movements(product_id,type,quantity,note) VALUES(?,'IN',?,?)")->execute([$pid, $qty, $note]);
-        $pdo->commit();
-        header('Location: stock.php?ok=in'); exit;
-    } elseif ($kind === 'out') {
+    // Jumlah harus bilangan bulat murni: "2.9" dan "3abc" ditolak,
+    // bukan diam-diam dipotong menjadi 2 dan 3.
+    if (!preg_match('/^\d+$/', $qtyRaw) || (int)$qtyRaw <= 0 || (float)$qtyRaw > 2147483647) {
+        $error = 'Jumlah harus bilangan bulat lebih dari 0.';
+    } elseif (mb_strlen($note) > 240) {
+        $error = 'Keterangan maksimal 240 karakter.';
+    } elseif ($kind !== 'in' && $kind !== 'out') {
+        $error = 'Jenis catatan stok tidak valid.';
+    } else {
+        $qty = (int)$qtyRaw;
         $s = $pdo->prepare('SELECT stock FROM products WHERE id=?');
         $s->execute([$pid]);
-        $stock = (int)$s->fetchColumn();
-        if ($qty > $stock) {
-            $error = 'Stok tidak mencukupi.';
+        $stockNow = $s->fetchColumn();
+        if ($stockNow === false) {
+            $error = 'Casing yang dipilih tidak ditemukan. Muat ulang halaman lalu coba lagi.';
         } else {
-            $jenis = trim($_POST['jenis'] ?? 'Terjual');
-            $catatan = $note !== '' ? $jenis . ' — ' . $note : $jenis;
-            $pdo->beginTransaction();
-            $pdo->prepare('UPDATE products SET stock=stock-? WHERE id=?')->execute([$qty, $pid]);
-            $pdo->prepare("INSERT INTO stock_movements(product_id,type,quantity,note) VALUES(?,'OUT',?,?)")->execute([$pid, $qty, $catatan]);
-            $pdo->commit();
-            header('Location: stock.php?ok=out'); exit;
+            try {
+                $pdo->beginTransaction();
+                if ($kind === 'in') {
+                    $upd = $pdo->prepare('UPDATE products SET stock=stock+? WHERE id=?');
+                    $upd->execute([$qty, $pid]);
+                    $catatan = $note;
+                    $type = 'IN';
+                } else {
+                    // Kurangi stok hanya bila mencukupi, dalam satu query,
+                    // agar dua catatan bersamaan tidak membuat stok negatif.
+                    $upd = $pdo->prepare('UPDATE products SET stock=stock-? WHERE id=? AND stock>=?');
+                    $upd->execute([$qty, $pid, $qty]);
+                    if ($upd->rowCount() === 0) {
+                        $pdo->rollBack();
+                        $error = 'Stok tidak mencukupi. Sisa stok saat ini ' . (int)$stockNow . '.';
+                    }
+                    $jenis = $_POST['jenis'] ?? 'Terjual';
+                    if (!in_array($jenis, ['Terjual', 'Rusak', 'Hilang', 'Lainnya'], true)) {
+                        $jenis = 'Lainnya';
+                    }
+                    $catatan = $note !== '' ? $jenis . ' — ' . $note : $jenis;
+                    $type = 'OUT';
+                }
+                if ($error === '') {
+                    $pdo->prepare('INSERT INTO stock_movements(product_id,type,quantity,note) VALUES(?,?,?,?)')
+                        ->execute([$pid, $type, $qty, $catatan]);
+                    $pdo->commit();
+                    header('Location: stock.php?ok=' . $kind); exit;
+                }
+            } catch (PDOException $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('CASESTOCK catat stok gagal: ' . $e->getMessage());
+                $error = 'Catatan stok gagal disimpan. Periksa kembali isian form, lalu coba lagi.';
+            }
         }
     }
 }
@@ -55,9 +84,10 @@ include 'partials/header.php';
     <h2>Stok masuk</h2>
     <form method="post" class="form-stack">
       <input type="hidden" name="kind" value="in">
+      <?=csrf_field()?>
       <label>Casing<select name="product_id" required><?php $options(); ?></select></label>
       <label>Jumlah<input name="quantity" type="number" min="1" required></label>
-      <label>Keterangan<input name="note" placeholder="Opsional"></label>
+      <label>Keterangan<input name="note" maxlength="255" placeholder="Opsional"></label>
       <div class="form-actions"><button class="primary">Simpan stok masuk</button></div>
     </form>
   </section>
@@ -66,6 +96,7 @@ include 'partials/header.php';
     <h2>Stok keluar</h2>
     <form method="post" class="form-stack">
       <input type="hidden" name="kind" value="out">
+      <?=csrf_field()?>
       <label>Casing<select name="product_id" required><?php $options(); ?></select></label>
       <label>Jumlah<input name="quantity" type="number" min="1" required></label>
       <label>Jenis<select name="jenis">
@@ -74,7 +105,7 @@ include 'partials/header.php';
         <option>Hilang</option>
         <option>Lainnya</option>
       </select></label>
-      <label>Keterangan<input name="note" placeholder="Opsional"></label>
+      <label>Keterangan<input name="note" maxlength="255" placeholder="Opsional"></label>
       <div class="form-actions"><button class="primary">Simpan stok keluar</button></div>
     </form>
   </section>

@@ -11,6 +11,10 @@ body{margin:0;background:#f3f5f9;color:#1c2333;font:15px/1.5 "Segoe UI",system-u
 .sidebar nav a.active{background:#0d6e66;color:#fff;font-weight:700}
 .sidebar-bottom{margin-top:auto}
 .sidebar-bottom a{display:block}
+.sidebar-bottom .logout-link{display:block;width:100%;text-align:left;background:none;border:0;color:#dbe4f2;padding:11px 14px;border-radius:8px;font:inherit;font-size:14.5px;cursor:pointer}
+.sidebar-bottom .logout-link:hover{background:#1b2f55}
+td form.inline{display:inline}
+td button.danger-link{background:none;border:0;padding:0;color:#b3382a;font:inherit;cursor:pointer}
 .sidebar-bottom a:hover{background:#1b2f55}
 .main{margin-left:228px;width:calc(100% - 228px);padding:30px 36px 44px}
 .page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:22px}

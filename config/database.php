@@ -8,10 +8,18 @@
 if (getenv('CASESTOCK_SQLITE')) {
     $dataDir = __DIR__ . '/../data';
     if (!is_dir($dataDir)) {
-        mkdir($dataDir, 0777, true);
+        mkdir($dataDir, 0755, true);
     }
+    // Blokir akses web ke folder data (berisi file database).
+    if (!file_exists($dataDir . '/.htaccess')) {
+        file_put_contents($dataDir . '/.htaccess', "Require all denied\nDeny from all\n");
+    }
+    $dbBaru = !file_exists($dataDir . '/casestock.sqlite');
     try {
         $pdo = new PDO('sqlite:' . $dataDir . '/casestock.sqlite');
+        // SQLite: foreign key harus diaktifkan manual, kalau tidak
+        // riwayat stok produk yang dihapus menjadi yatim.
+        $pdo->exec('PRAGMA foreign_keys = ON');
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         $pdo->exec("CREATE TABLE IF NOT EXISTS admins (
@@ -42,12 +50,12 @@ if (getenv('CASESTOCK_SQLITE')) {
             note VARCHAR(255) DEFAULT '',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )");
-        if ((int)$pdo->query('SELECT COUNT(*) FROM admins')->fetchColumn() === 0) {
+        if ($dbBaru && (int)$pdo->query('SELECT COUNT(*) FROM admins')->fetchColumn() === 0) {
             // Admin demo: username admin, password admin123
             $pdo->prepare('INSERT INTO admins(username,password_hash) VALUES(?,?)')
                 ->execute(['admin', password_hash('admin123', PASSWORD_DEFAULT)]);
         }
-        if ((int)$pdo->query('SELECT COUNT(*) FROM products')->fetchColumn() === 0) {
+        if ($dbBaru && (int)$pdo->query('SELECT COUNT(*) FROM products')->fetchColumn() === 0) {
             $seed = $pdo->prepare('INSERT INTO products(sku,name,phone_model,brand,color,price,stock,daily_demand,lead_time,safety_stock) VALUES(?,?,?,?,?,?,?,?,?,?)');
             foreach ([
                 ['CS-001', 'Softcase Transparan', 'iPhone 13', 'Generic', 'Clear', 35000, 18, 2, 3, 5],
@@ -58,7 +66,8 @@ if (getenv('CASESTOCK_SQLITE')) {
             }
         }
     } catch (PDOException $e) {
-        die('Koneksi database SQLite gagal. Detail: ' . $e->getMessage());
+        error_log('CASESTOCK SQLite: ' . $e->getMessage());
+        die('Koneksi database gagal. Periksa folder data/ dapat ditulis server.');
     }
 } else {
     $host = getenv('CASESTOCK_DB_HOST') ?: 'localhost';
@@ -74,6 +83,7 @@ if (getenv('CASESTOCK_SQLITE')) {
     try {
         $pdo = new PDO($dsn, $user, $pass, $options);
     } catch (PDOException $e) {
-        die('Koneksi database gagal. Pastikan MySQL aktif dan database casestock sudah dibuat. Detail: ' . $e->getMessage());
+        error_log('CASESTOCK MySQL: ' . $e->getMessage());
+        die('Koneksi database gagal. Pastikan MySQL aktif dan database casestock sudah dibuat.');
     }
 }

@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
 
 -- Admin demo: username admin, password admin123
 INSERT INTO admins(username,password_hash)
-VALUES ('admin', '$2y$10$92IXUNpkjO0rOQ3J2z7s6uO9n1rK2P5b0r0f0f0f0f0f0f0f0f0f0f')
+VALUES ('admin', '$2y$12$L/a.gMXsYURYR08t2oA4pOr2ckx.0KJGxK0WyfgfPnclUxwsEd6fe')
 ON DUPLICATE KEY UPDATE username=username;
 
 -- Contoh data casing

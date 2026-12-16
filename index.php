@@ -5,10 +5,10 @@ require 'config/auth.php'; require_login();
 $total  = (int)$pdo->query('SELECT COUNT(*) FROM products')->fetchColumn();
 $units  = (int)$pdo->query('SELECT COALESCE(SUM(stock),0) FROM products')->fetchColumn();
 // Stok minimum: masih ada stok tetapi sudah mencapai batas ROP.
-$low    = (int)$pdo->query('SELECT COUNT(*) FROM products WHERE stock > 0 AND stock <= (daily_demand*lead_time+safety_stock)')->fetchColumn();
+$low    = (int)$pdo->query('SELECT COUNT(*) FROM products WHERE stock > 0 AND stock <= CEIL(daily_demand*lead_time+safety_stock)')->fetchColumn();
 // Stok habis: stok nol.
 $empty  = (int)$pdo->query('SELECT COUNT(*) FROM products WHERE stock <= 0')->fetchColumn();
-$alerts = $pdo->query("SELECT *, (daily_demand*lead_time+safety_stock) AS rop FROM products WHERE stock <= (daily_demand*lead_time+safety_stock) ORDER BY stock ASC, name ASC")->fetchAll();
+$alerts = $pdo->query("SELECT *, (daily_demand*lead_time+safety_stock) AS rop FROM products WHERE stock <= CEIL(daily_demand*lead_time+safety_stock) ORDER BY stock ASC, name ASC")->fetchAll();
 $recent = $pdo->query("SELECT m.*,p.name,p.sku FROM stock_movements m JOIN products p ON p.id=m.product_id ORDER BY m.created_at DESC, m.id DESC LIMIT 6")->fetchAll();
 
 $page_title = 'Dashboard';

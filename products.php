@@ -4,6 +4,7 @@ $msg = '';
 $formError = '';
 $formValues = null;
 if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')==='save') {
+    require_csrf();
     $id = (int)($_POST['id'] ?? 0);
     // Ambil nilai mentah agar form tetap terisi bila validasi gagal.
     $formValues = [
@@ -49,6 +50,11 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')==='save') {
             $errors[] = "$label tidak boleh kurang dari $min.";
             continue;
         }
+        $max = ['price' => 9999999999.99, 'daily_demand' => 99999999.99][$field] ?? 2147483647;
+        if ($value > $max) {
+            $errors[] = "$label terlalu besar (maksimal " . number_format($max, 0, ',', '.') . ").";
+            continue;
+        }
         $numbers[$field] = $value;
     }
 
@@ -61,12 +67,19 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')==='save') {
                  $numbers['safety_stock']];
         try {
             if ($id) {
-                $sql = 'UPDATE products SET sku=?,name=?,phone_model=?,brand=?,color=?,price=?,stock=?,daily_demand=?,lead_time=?,safety_stock=? WHERE id=?';
-                $pdo->prepare($sql)->execute([...$data, $id]);
+                $cek = $pdo->prepare('SELECT COUNT(*) FROM products WHERE id=?');
+                $cek->execute([$id]);
+                if ((int)$cek->fetchColumn() === 0) {
+                    $formError = 'Data casing yang diubah tidak ditemukan. Muat ulang halaman lalu coba lagi.';
+                } else {
+                    $sql = 'UPDATE products SET sku=?,name=?,phone_model=?,brand=?,color=?,price=?,stock=?,daily_demand=?,lead_time=?,safety_stock=? WHERE id=?';
+                    $pdo->prepare($sql)->execute([...$data, $id]);
+                    header('Location: products.php?success=1'); exit;
+                }
             } else {
                 $pdo->prepare('INSERT INTO products(sku,name,phone_model,brand,color,price,stock,daily_demand,lead_time,safety_stock) VALUES(?,?,?,?,?,?,?,?,?,?)')->execute($data);
+                header('Location: products.php?success=1'); exit;
             }
-            header('Location: products.php?success=1'); exit;
         } catch (PDOException $e) {
             // Kode duplikat: SQLSTATE 23000 (SQLite & MySQL), MySQL error 1062.
             $isDuplicate = $e->getCode() === '23000'
@@ -80,19 +93,37 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')==='save') {
         }
     }
 }
-if (isset($_GET['delete'])) {
+$deleteError = '';
+if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')==='delete') {
+    require_csrf();
+    $delId = (int)($_POST['id'] ?? 0);
     try {
-        $pdo->prepare('DELETE FROM products WHERE id=?')->execute([(int)$_GET['delete']]);
+        $cek = $pdo->prepare('SELECT COUNT(*) FROM stock_movements WHERE product_id=?');
+        $cek->execute([$delId]);
+        if ((int)$cek->fetchColumn() > 0) {
+            // Riwayat stok adalah catatan laporan; menghapus casingnya
+            // akan menghilangkan riwayat itu, jadi ditolak.
+            $deleteError = 'Casing tidak bisa dihapus karena sudah punya riwayat stok masuk/keluar. Riwayat itu bagian dari laporan.';
+        } else {
+            $del = $pdo->prepare('DELETE FROM products WHERE id=?');
+            $del->execute([$delId]);
+            if ($del->rowCount() === 0) {
+                $deleteError = 'Data casing yang dihapus tidak ditemukan.';
+            } else {
+                header('Location: products.php?deleted=1'); exit;
+            }
+        }
     } catch (PDOException $e) {
         error_log('CASESTOCK hapus produk gagal: ' . $e->getMessage());
+        $deleteError = 'Data casing gagal dihapus. Coba lagi.';
     }
-    header('Location: products.php'); exit;
 }
 $edit = null;
 if (isset($_GET['edit'])) {
     $s = $pdo->prepare('SELECT * FROM products WHERE id=?');
     $s->execute([(int)$_GET['edit']]);
     $edit = $s->fetch();
+    if (!$edit) $deleteError = 'Data casing yang diubah tidak ditemukan.';
 }
 // Bila simpan gagal, tampilkan lagi form dengan isian yang tadi diketik.
 if ($formError !== '') {
@@ -102,14 +133,14 @@ $showForm = $edit || isset($_GET['tambah']);
 
 // Pencarian dan filter status (Gambar 4.3).
 $q = trim($_GET['q'] ?? '');
-$status = $_GET['status'] ?? '';
+$status = in_array($_GET['status'] ?? '', ['aman', 'hampir', 'habis'], true) ? $_GET['status'] : '';
 $rows = $pdo->query('SELECT *, (daily_demand*lead_time+safety_stock) AS rop FROM products ORDER BY name')->fetchAll();
 $rows = array_values(array_filter($rows, function ($r) use ($q, $status) {
     if ($q !== '') {
         $hay = mb_strtolower($r['sku'].' '.$r['name'].' '.$r['phone_model']);
         if (mb_strpos($hay, mb_strtolower($q)) === false) return false;
     }
-    $st = (int)$r['stock'] <= 0 ? 'habis' : ((int)$r['stock'] <= $r['rop'] ? 'hampir' : 'aman');
+    $st = (int)$r['stock'] <= 0 ? 'habis' : ((int)$r['stock'] <= ceil($r['rop']) ? 'hampir' : 'aman');
     return $status === '' || $status === $st;
 }));
 
@@ -120,19 +151,22 @@ include 'partials/header.php';
 ?>
 <?php if (isset($_GET['success'])): ?><div class="alert success">Data casing berhasil disimpan.</div><?php endif; ?>
 <?php if ($formError !== ''): ?><div class="alert danger"><?=h($formError)?></div><?php endif; ?>
+<?php if (isset($_GET['deleted'])): ?><div class="alert success">Data casing berhasil dihapus.</div><?php endif; ?>
+<?php if ($deleteError !== ''): ?><div class="alert danger"><?=h($deleteError)?></div><?php endif; ?>
 
 <?php if ($showForm): ?>
 <section class="panel">
   <h2><?=$edit ? 'Ubah casing' : 'Tambah casing baru'?></h2>
   <form method="post" class="form-grid">
     <input type="hidden" name="action" value="save">
+    <?=csrf_field()?>
     <input type="hidden" name="id" value="<?=$edit['id'] ?? 0?>">
     <label>Kode casing<input name="sku" required value="<?=h($edit['sku'] ?? '')?>"></label>
     <label>Nama casing<input name="name" required value="<?=h($edit['name'] ?? '')?>"></label>
     <label>Tipe HP<input name="phone_model" required value="<?=h($edit['phone_model'] ?? '')?>"></label>
     <label>Varian / merek<input name="brand" value="<?=h($edit['brand'] ?? '')?>"></label>
     <label>Warna<input name="color" value="<?=h($edit['color'] ?? '')?>"></label>
-    <label>Harga (Rp)<input type="number" min="0" name="price" value="<?=h($edit['price'] ?? 0)?>"></label>
+    <label>Harga (Rp)<input type="number" step="0.01" min="0" name="price" value="<?=h($edit['price'] ?? 0)?>"></label>
     <label>Stok<input type="number" min="0" name="stock" value="<?=h($edit['stock'] ?? 0)?>"></label>
     <label>Penjualan rata-rata/hari (D)<input type="number" step=".01" min="0" name="daily_demand" value="<?=h($edit['daily_demand'] ?? 0)?>"></label>
     <label>Lead time (hari)<input type="number" min="1" name="lead_time" value="<?=h($edit['lead_time'] ?? 1)?>"></label>
@@ -163,8 +197,8 @@ include 'partials/header.php';
         <td><?=h($r['brand'])?></td>
         <td><?=(int)$r['stock']?></td>
         <td><?=ceil($r['rop'])?></td>
-        <td><?php if ((int)$r['stock'] <= 0): ?><span class="badge danger">Habis</span><?php elseif ((int)$r['stock'] <= $r['rop']): ?><span class="badge warning">Hampir habis</span><?php else: ?><span class="badge success">Aman</span><?php endif; ?></td>
-        <td><a href="?edit=<?=$r['id']?>">Ubah</a> · <a class="danger-link" href="?delete=<?=$r['id']?>" onclick="return confirm('Hapus data casing ini?')">Hapus</a></td>
+        <td><?php if ((int)$r['stock'] <= 0): ?><span class="badge danger">Habis</span><?php elseif ((int)$r['stock'] <= ceil($r['rop'])): ?><span class="badge warning">Hampir habis</span><?php else: ?><span class="badge success">Aman</span><?php endif; ?></td>
+        <td><a href="?edit=<?=$r['id']?>">Ubah</a> · <form method="post" class="inline" onsubmit="return confirm('Hapus data casing ini?')"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=$r['id']?>"><?=csrf_field()?><button type="submit" class="danger-link">Hapus</button></form></td>
       </tr>
     <?php endforeach; ?>
     <?php if (!$rows): ?><tr><td colspan="8" class="empty">Tidak ada data casing yang cocok.</td></tr><?php endif; ?>

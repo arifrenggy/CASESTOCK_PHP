@@ -29,6 +29,7 @@ include 'partials/header.php';
     <?php foreach ($stock as $p): ?>
       <tr><td><?=h($p['sku'])?></td><td><?=h($p['name'])?></td><td><?=(int)$p['stock']?></td><td><?=number_format($p['daily_demand'],2)?></td><td><?=(int)$p['lead_time']?> hari</td><td><?=(int)$p['safety_stock']?></td><td><?=ceil($p['daily_demand']*$p['lead_time']+$p['safety_stock'])?></td></tr>
     <?php endforeach; ?>
+    <?php if (!$stock): ?><tr><td colspan="7" class="empty">Belum ada data casing.</td></tr><?php endif; ?>
     </tbody>
   </table></div>
 </section>
